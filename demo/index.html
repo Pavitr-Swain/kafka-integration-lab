@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kafka Integration Lab — Live Pipeline Demo</title>
+<meta name="description" content="Hosted simulation of Kafka pipeline semantics: keyed partitioning, schema validation, idempotent consumers, DLQ, consumer lag. By Pavitr Swain.">
+<style>
+:root{--bg:#faf7f0;--ink:#1c1917;--dim:#6b6259;--line:#e3d9c8;--card:#fff;--accent:#c2410c;--good:#15803d;--bad:#b91c1c;--amber:#b45309}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1020px;margin:0 auto;padding:28px 20px 64px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.eyebrow{font-family:ui-monospace,monospace;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.08;margin:.35rem 0 .6rem;letter-spacing:-.02em}
+.lede{color:var(--dim);max-width:44rem;margin:0 0 1rem}
+.note{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 16px;font-size:.92rem}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:26px 0}
+.node{background:var(--card);border:1.5px solid var(--ink);border-radius:12px;padding:10px 14px;font-weight:650;font-size:.92rem;box-shadow:3px 3px 0 var(--ink)}
+.node small{display:block;font-weight:500;color:var(--dim);font-size:.78rem}
+.node.dlq{border-color:var(--bad);box-shadow:3px 3px 0 var(--bad)}
+.arrow{color:var(--accent);font-weight:800}
+.node.active{background:#ffedd5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin:18px 0}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;align-items:end}
+label{font-size:.85rem;font-weight:650;display:block}input{width:100%;margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+button{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 26px;font:inherit;font-weight:750;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fffdf8}
+.stat b{font-size:1.9rem;display:block;line-height:1}.stat span{color:var(--dim);font-size:.85rem}
+.good b{color:var(--good)}.bad b{color:var(--bad)}.amber b{color:var(--amber)}
+.bar-row{display:grid;grid-template-columns:110px 1fr 44px;gap:10px;align-items:center;margin:8px 0;font-size:.9rem}
+.bar{height:16px;background:#f1e8d8;border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .6s}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.log{background:#1c1917;color:#fde68a;border-radius:14px;padding:16px;white-space:pre-wrap;font-size:.85rem;overflow:auto}
+a{color:var(--accent);font-weight:650}footer{color:var(--dim);font-size:.9rem;margin-top:28px}
+@media(max-width:640px){.flow{gap:6px}.node{padding:8px 10px}}
+</style></head><body><main class="wrap">
+<div class="eyebrow">Kafka Integration Lab · Live Demo</div>
+<h1>Events in. Bad data quarantined.<br>Nothing silently dropped.</h1>
+<p class="lede">Run the pipeline semantics Pavitr Swain works with at TCS: keyed partitioning, schema validation, an idempotent consumer, a dead-letter queue with reasons, and offsets committed only after handling.</p>
+<div class="note"><b>Honest label:</b> this hosted demo <b>simulates</b> Kafka pipeline semantics in a serverless API — it is not a live Kafka broker. The <a href="https://github.com/Pavitr-Swain/kafka-integration-lab">GitHub repo</a> ships <span class="mono">docker-compose.yml</span> + Kafka Connect configs to run the real thing locally.</div>
+
+<div class="flow" id="flow" aria-label="Pipeline flow">
+  <div class="node">Producer<small>key = customer_id</small></div><span class="arrow">→</span>
+  <div class="node">Topic: orders<small>3 partitions</small></div><span class="arrow">→</span>
+  <div class="node">Consumer group<small>order-service</small></div><span class="arrow">→</span>
+  <div class="node">Processed store<small>idempotent by event_id</small></div>
+  <span class="arrow">↘</span><div class="node dlq">orders.dlq<small>invalid + reasons</small></div>
+</div>
+
+<section class="card"><h2 style="margin-top:0">Run a batch</h2>
+<div class="controls">
+<label>Valid events<input id="count" type="number" value="60" min="1" max="500"></label>
+<label>Poison events<input id="bad" type="number" value="4" min="0" max="100"></label>
+<label>Duplicate deliveries<input id="dup" type="number" value="1" min="0" max="100"></label>
+<label>Seed<input id="seed" type="number" value="7" min="0" max="999999"></label>
+<button id="run">▶ Run pipeline</button>
+</div><p id="status" class="mono" style="color:var(--dim)">POST /api/run — try it: poison events should land in the DLQ, duplicates should be skipped, lag should end at 0.</p></section>
+
+<section class="stats" id="stats" hidden>
+<div class="stat"><b id="sProduced">–</b><span>events produced</span></div>
+<div class="stat good"><b id="sProcessed">–</b><span>processed</span></div>
+<div class="stat bad"><b id="sDlq">–</b><span>routed to DLQ</span></div>
+<div class="stat amber"><b id="sDup">–</b><span>duplicates skipped</span></div>
+<div class="stat good"><b id="sLag">–</b><span>consumer lag after</span></div>
+<div class="stat"><b id="sRev">–</b><span>revenue (sample ₹)</span></div>
+</section>
+
+<section class="card" id="partCard" hidden><h2 style="margin-top:0">Partition distribution</h2><div id="bars"></div>
+<p style="color:var(--dim);font-size:.9rem">Same <span class="mono">customer_id</span> → same partition → ordering preserved where it matters.</p></section>
+
+<section class="card" id="dlqCard" hidden><h2 style="margin-top:0">Dead-letter queue — with reasons</h2>
+<table><thead><tr><th>Event</th><th>Partition @ offset</th><th>Errors</th></tr></thead><tbody id="dlqBody"></tbody></table></section>
+
+<section class="card"><h2 style="margin-top:0">API</h2>
+<div class="log mono">GET  /api/health
+POST /api/run  {"count":60,"bad":4,"duplicates":1,"seed":7}
+POST /api/run  {"events":[ ...your events... ]}   (max 500)</div></section>
+
+<footer>Built by <a href="https://pavitr-swain.vercel.app">Pavitr Swain</a> · Data Engineer @ TCS · <a href="https://github.com/Pavitr-Swain/kafka-integration-lab">Source + runbook on GitHub</a> · Sample data only, no employer systems.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function run(){
+  const btn=$('run');btn.disabled=true;$('status').textContent='Running…';
+  document.querySelectorAll('.node').forEach((n,i)=>setTimeout(()=>n.classList.add('active'),i*160));
+  try{
+    const r=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({count:+$('count').value,bad:+$('bad').value,duplicates:+$('dup').value,seed:+$('seed').value})});
+    const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
+    $('stats').hidden=false;$('partCard').hidden=false;$('dlqCard').hidden=d.dlq===0;
+    $('sProduced').textContent=d.produced;$('sProcessed').textContent=d.processed;
+    $('sDlq').textContent=d.dlq;$('sDup').textContent=d.duplicates_skipped;
+    $('sLag').textContent=d.consumer_lag_after;$('sRev').textContent='₹'+d.revenue_inr.toLocaleString('en-IN');
+    const max=Math.max(...d.partition_counts,1);
+    $('bars').innerHTML=d.partition_counts.map((c,p)=>`<div class="bar-row"><span class="mono">partition ${p}</span><div class="bar"><i style="width:${c/max*100}%"></i></div><b>${c}</b></div>`).join('');
+    $('dlqBody').innerHTML=d.dlq_entries.map(e=>`<tr><td class="mono">${e.event_id??'—'}</td><td class="mono">${e.partition} @ ${e.offset}</td><td class="mono">${e.errors.join(', ')}</td></tr>`).join('');
+    $('status').textContent=`Done: ${d.processed} processed · ${d.dlq} DLQ · ${d.duplicates_skipped} duplicates skipped · lag ${d.consumer_lag_after}. ${d.mode}.`;
+  }catch(e){$('status').textContent='Error: '+e.message;}
+  btn.disabled=false;setTimeout(()=>document.querySelectorAll('.node').forEach(n=>n.classList.remove('active')),900);
+}
+$('run').addEventListener('click',run);run();
+</script></body></html>

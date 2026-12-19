@@ -4,9 +4,12 @@ A hands-on lab for the integration patterns behind event-driven data
 pipelines: keyed partitioning, consumer groups, offset commits, consumer
 lag, schema validation, idempotent processing and dead-letter queues.
 
-Runs **without a broker** in simulation mode (in-memory Kafka-style broker,
-fully unit-tested), and ships `docker-compose.yml` + Kafka Connect
-connector configs for the real thing.
+**Live demo:** https://kafka-integration-lab-demo.vercel.app — run a batch
+in the browser (produce -> validate -> idempotent consume -> DLQ, lag back
+to 0). The hosted demo is a serverless *simulation of pipeline semantics*,
+not a live broker. Runs **without a broker** in simulation mode (in-memory
+Kafka-style broker, fully unit-tested), and ships `docker-compose.yml` +
+Kafka Connect connector configs for real Kafka.
 
 > Sample data only. Personal project by
 > [Pavitr Kumar Swain](https://github.com/Pavitr-Swain) - generalised
@@ -46,7 +49,8 @@ src/consumer.py   validation + idempotency + DLQ + offset commits
 connectors/       Kafka Connect JDBC sink & file source configs (DLQ enabled)
 RUNBOOK.md        troubleshooting: lag, failed tasks, poison messages,
                   duplicates, schema errors, rebalancing, listeners
-tests/            pytest suite incl. crash-before-commit redelivery
+demo/             hosted live demo (UI + /api/health + /api/run serverless)
+tests/            pytest suite incl. crash-before-commit redelivery + demo API
 ```
 
 ## Key ideas demonstrated

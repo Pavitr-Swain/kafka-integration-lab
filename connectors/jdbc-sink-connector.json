@@ -1,0 +1,19 @@
+{
+  "name": "orders-jdbc-sink",
+  "config": {
+    "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
+    "tasks.max": "1",
+    "topics": "orders",
+    "connection.url": "jdbc:postgresql://postgres:5432/pipeline",
+    "connection.user": "pipeline",
+    "connection.password": "${env:DB_PASSWORD}",
+    "auto.create": "true",
+    "insert.mode": "upsert",
+    "pk.mode": "record_key",
+    "pk.fields": "event_id",
+    "errors.tolerance": "all",
+    "errors.deadletterqueue.topic.name": "orders.dlq",
+    "errors.deadletterqueue.topic.replication.factor": "1",
+    "errors.log.enable": "true"
+  }
+}

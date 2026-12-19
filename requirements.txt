@@ -1,0 +1,1 @@
+# simulation mode is stdlib-only; pytest for tests\npytest>=8\n
